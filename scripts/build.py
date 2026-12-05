@@ -3,7 +3,8 @@
 
 GitHub renders README images through <img>, so each SVG is standalone: animation is
 CSS inside it and the one display font is embedded. The header is a brass clockwork
-that Mochi drives; every other section is plain type on a transparent background,
+over a still frame of a shader (header.frag, baked by render_backdrop.py into
+backdrop.webp); every other section is plain type on a transparent background,
 written twice (-dark / -light) so <picture> can follow the viewer's GitHub theme.
 
 Run:  python3 scripts/build.py   (writes assets/*.svg)
@@ -15,7 +16,6 @@ from pathlib import Path
 
 from gears import TAU, Gear, circle, polar, teeth, train
 from logos import LOGOS
-from mochi import FRAMES
 
 HERE = Path(__file__).resolve().parent
 ASSETS = HERE.parent / "assets"
@@ -24,6 +24,9 @@ ASSETS = HERE.parent / "assets"
 FONT = base64.b64encode((HERE / "fonts" / "bodoni-moda-subset.woff2").read_bytes()).decode()
 FONT_CSS = ("@font-face{font-family:'Bodoni Moda Subset';font-weight:600;"
             f"src:url(data:font/woff2;base64,{FONT}) format('woff2')}}")
+
+# A still of header.frag (see render_backdrop.py), laid under the clockwork.
+BACKDROP = base64.b64encode((HERE / "backdrop.webp").read_bytes()).decode()
 
 DISPLAY = "'Bodoni Moda Subset','Bodoni 72',Didot,serif"
 SANS = ("-apple-system,BlinkMacSystemFont,'Segoe UI','Hiragino Sans','Yu Gothic UI',"
@@ -36,7 +39,6 @@ PLATE = "#16120c"
 PLATE_INK = "#efe6d2"
 PLATE_MUTED = "#a39a88"
 BRASS = "#d9ad55"
-MOCHI_COLORS = {"o": "#282830", "w": "#faf9f5"}
 
 # Transparent sections borrow GitHub's own text colors for each theme.
 THEMES = {
@@ -47,12 +49,7 @@ THEMES = {
 BASE_CSS = """
 .spin{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-.cy{opacity:0}
-@keyframes cy6{0%{opacity:1}16.667%{opacity:0}}
-@media (prefers-reduced-motion:reduce){
-  *{animation:none!important}
-  .cy:first-child{opacity:1}
-}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
 """
 
 METAL = """<defs>
@@ -143,39 +140,7 @@ def dial(cx, cy, r) -> str:
             f'<path d="{ticks}" stroke="{BRASS}" stroke-opacity=".24"/>' + marks)
 
 
-def cycle(frames, period) -> str:
-    """Show each frame for an equal share of `period`, in order, forever.
-
-    Wrap the result in its own <g> so reduced motion can keep the first frame.
-    """
-    n = len(frames)
-    return "".join(f'<g class="cy" style="animation:cy{n} {period}s step-end '
-                   f'{(k - n) * period / n:.3f}s infinite">{f}</g>' for k, f in enumerate(frames))
-
-
-def pixels(grid, colors, scale) -> str:
-    """One pixel-art frame as row runs of rects."""
-    out = []
-    for y, row in enumerate(grid):
-        x = 0
-        while x < len(row):
-            run = 1
-            while x + run < len(row) and row[x + run] == row[x]:
-                run += 1
-            if row[x] in colors:
-                out.append(f'<rect x="{x * scale}" y="{y * scale}" width="{run * scale}" '
-                           f'height="{scale}" fill="{colors[row[x]]}"/>')
-            x += run
-    return "".join(out)
-
-
-def mochi(x, y, scale, colors=MOCHI_COLORS) -> str:
-    """Mochi running in place."""
-    frames = cycle([pixels(f, colors, scale) for f in FRAMES], 0.6)
-    return f'<g transform="translate({x} {y})" shape-rendering="crispEdges">{frames}</g>'
-
-
-# --- header: Mochi runs a wheel that drives the clockwork -------------------
+# --- header: a clockwork over a shader -------------------
 
 INTRO = [
     "Mostly TypeScript: Angular, Ionic and NestJS on AWS.",
@@ -187,12 +152,12 @@ def header() -> None:
     w, h, m = 800, 260, 2.6
     cx, cy = 575, 140
     g = train((cx, cy), 50, m, 1 / 14, [
-        (0, 18, -40),     # 1 front, driven by the wheel
+        (0, 18, -40),     # 1 front, driven by the drum
         (1, 44, "axle"),  # 2 back, on the same shaft
         (2, 30, 25),      # 3
         (3, 36, 95),      # 4
         (2, 24, -95),     # 5
-        (0, 16, 205),     # 6 front, left of the wheel
+        (0, 16, 205),     # 6 front, left of the drum
         (4, 14, 150),     # 7
     ])
     back = (outline(790, 30, 60, 3, .05) + outline(430, 292, 56, 3, .1) + outline(700, 268, 40, 3, .2)
@@ -203,12 +168,14 @@ def header() -> None:
     drum = spin(g[0], f'<path d="{teeth(cx, cy, 50, m)}{circle(cx, cy, rim_in)}" fill="url(#brass)" '
                       f'fill-rule="evenodd"/><path d="{arms}" stroke="url(#bronze)" stroke-width="1.6"/>')
     front = drum + wheel(g[1], m, spokes=4) + wheel(g[6], m, spokes=4)
-    clockwork = back + behind + front + mochi(cx - 32, cy + 46 - 64, 4)
+    clockwork = back + behind + front
     words = (t(X0, 100, "s@i", PLATE_INK, 64, DISPLAY, font_weight="600")
              + t(X0 + 2, 132, "Full-stack engineer, Tokyo", PLATE_MUTED, 14)
              + "".join(t(X0 + 2, 178 + i * 24, line, PLATE_INK, 15) for i, line in enumerate(INTRO)))
     body = (METAL + f'<defs><clipPath id="plate"><rect width="{w}" height="{h}" rx="8"/></clipPath></defs>'
             f'<rect width="{w}" height="{h}" rx="8" fill="{PLATE}"/>'
+            f'<image href="data:image/webp;base64,{BACKDROP}" width="{w}" height="{h}" '
+            f'clip-path="url(#plate)" preserveAspectRatio="none"/>'
             f'<g clip-path="url(#plate)">{clockwork}</g>' + words)
     svg("header.svg", w, h, "s@i — full-stack engineer in Tokyo. " + " ".join(INTRO), body)
 
@@ -227,24 +194,9 @@ CERTS = [
     ("Applied Information Technology Engineer (応用情報)", "IPA"),
 ]
 
-# (row label, [(logo slug or None, name)]); None where there is no logo or it is an unreadable wordmark
-STACK = [
-    ("Languages", [("typescript", "TypeScript"), ("javascript", "JavaScript"), ("python", "Python"),
-                   ("rust", "Rust"), ("swift", "Swift"), ("kotlin", "Kotlin"), ("openjdk", "Java"),
-                   (None, "GLSL"), ("gnubash", "Bash"), ("nixos", "Nix"), (None, "SQL")]),
-    ("Frameworks", [("angular", "Angular"), ("ionic", "Ionic"), ("capacitor", "Capacitor"), ("react", "React"),
-                    ("nextdotjs", "Next.js"), ("react", "React Native"), ("expo", "Expo"), ("nestjs", "NestJS"),
-                    ("express", "Express"), ("fastapi", "FastAPI"), ("tauri", "Tauri"),
-                    ("tailwindcss", "Tailwind CSS")]),
-    ("Libraries", [("effect", "Effect"), ("reactivex", "RxJS"), ("drizzle", "Drizzle"), ("threedotjs", "Three.js"),
-                   (None, "p5.js"), ("shadcnui", "shadcn/ui"), ("vitest", "Vitest"), ("webrtc", "WebRTC"),
-                   ("pytorch", "PyTorch"), ("scikitlearn", "scikit-learn"), ("pandas", "pandas"),
-                   ("numpy", "NumPy")]),
-    ("Platforms & tools", [(None, "AWS"), ("vercel", "Vercel"), ("supabase", "Supabase"), ("docker", "Docker"),
-                           ("githubactions", "GitHub Actions"), ("stripe", "Stripe"), ("claude", "Claude"),
-                           ("vite", "Vite"), ("turborepo", "Turborepo"), (None, "Kaggle"),
-                           ("jupyter", "Jupyter"), ("blender", "Blender")]),
-]
+# What I actually reach for, in one row. (logo slug or None, name)
+STACK = [("typescript", "TypeScript"), ("angular", "Angular"), ("ionic", "Ionic"), ("nestjs", "NestJS"),
+         (None, "AWS"), ("rust", "Rust"), ("python", "Python"), (None, "GLSL")]
 
 
 GLYPHS = {"AWS": "#ff9900", "GLSL": "#5586a4", "p5.js": "#ed225d", "Kaggle": "#20beff"}
@@ -293,22 +245,17 @@ def readable(brand: str, theme) -> str:
 
 
 def stack(theme) -> tuple[str, int, str]:
-    pitch, size = 60, 28
-    out, y = [title(40, "Stack", theme)], 40
-    for label, items in STACK:
-        y += 44
-        out.append(t(X0, y, label, theme["muted"], 14))
-        for i, (slug, name) in enumerate(items):
-            cx, cy = X0 + pitch / 2 + i * pitch, y + 34
-            if slug in LOGOS:
-                out.append(logo(slug, cx - size / 2, cy - size / 2, size, readable(LOGOS[slug][0], theme)))
-            else:
-                color = readable(GLYPHS.get(name, theme["ink"]), theme)
-                out.append(t(cx, cy + 5, name, color, 14, MONO, font_weight="bold", text_anchor="middle"))
-            out.append(t(cx, cy + 32, name, theme["muted"], 10.5, text_anchor="middle"))
-        y += 66
-    alt = "Stack — " + "; ".join(f"{label}: " + ", ".join(n for _, n in items) for label, items in STACK)
-    return "".join(out), int(y + 4), alt
+    pitch, size, y = 76, 26, 92
+    out = [title(40, "Stack", theme)]
+    for i, (slug, name) in enumerate(STACK):
+        cx = X0 + pitch / 2 + i * pitch
+        if slug in LOGOS:
+            out.append(logo(slug, cx - size / 2, y - size / 2, size, readable(LOGOS[slug][0], theme)))
+        else:
+            color = readable(GLYPHS.get(name, theme["ink"]), theme)
+            out.append(t(cx, y + 5, name, color, 14, MONO, font_weight="bold", text_anchor="middle"))
+        out.append(t(cx, y + 32, name, theme["muted"], 11, text_anchor="middle"))
+    return "".join(out), y + 46, "Stack: " + ", ".join(n for _, n in STACK)
 
 
 def kaggle(theme) -> tuple[str, int, str]:

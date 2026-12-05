@@ -12,7 +12,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./assets/stack-dark.svg">
-    <img src="./assets/stack-light.svg" width="800" alt="Stack — Languages: TypeScript, JavaScript, Python, Rust, Swift, Kotlin, Java, GLSL, Bash, Nix, SQL; Frameworks: Angular, Ionic, Capacitor, React, Next.js, React Native, Expo, NestJS, Express, FastAPI, Tauri, Tailwind CSS; Libraries: Effect, RxJS, Drizzle, Three.js, p5.js, shadcn/ui, Vitest, WebRTC, PyTorch, scikit-learn, pandas, NumPy; Platforms &amp; tools: AWS, Vercel, Supabase, Docker, GitHub Actions, Stripe, Claude, Vite, Turborepo, Kaggle, Jupyter, Blender">
+    <img src="./assets/stack-light.svg" width="800" alt="Stack: TypeScript, Angular, Ionic, NestJS, AWS, Rust, Python, GLSL">
   </picture>
 </p>
 
