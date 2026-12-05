@@ -7,6 +7,10 @@ precision highp float;
 
 uniform vec2 u_res;
 uniform float u_phase;
+uniform vec3 u_base;      // the plate
+uniform vec3 u_ink_a;     // line colors, blended across the field
+uniform vec3 u_ink_b;
+uniform float u_vignette; // how much the edges darken
 
 const float TAU = 6.28318530718;
 
@@ -58,14 +62,14 @@ void main() {
   // Quiet on the left where the type sits, fuller to the right.
   float stage = smoothstep(0.18, 0.78, uv.x);
 
-  vec3 base = vec3(0.086, 0.071, 0.047);                  // #16120c
-  vec3 glow = mix(vec3(0.85, 0.66, 0.34), vec3(0.45, 0.62, 0.78), smoothstep(0.25, 0.75, r.x));
-  vec3 col = base + 0.10 * stage * glow * smoothstep(0.35, 0.85, f);
-  float lit = mix(0.05, 0.32, stage) * (0.45 + 0.9 * length(q - 0.5));
-  col += (line + 0.25 * halo) * glow * lit;
+  // Lines are a blend toward the ink, so the same code works on a dark or a light plate.
+  vec3 ink = mix(u_ink_a, u_ink_b, smoothstep(0.25, 0.75, r.x));
+  float lit = mix(0.06, 0.42, stage) * (0.45 + 0.9 * length(q - 0.5));
+  float amount = 0.12 * stage * smoothstep(0.35, 0.85, f) + (line + 0.25 * halo) * lit;
+  vec3 col = mix(u_base, ink, clamp(amount, 0.0, 1.0));
 
   // A soft vignette and a fixed dither against banding.
-  col *= 1.0 - 0.35 * pow(length(uv - vec2(0.6, 0.5)) * 1.1, 2.0);
+  col *= 1.0 - u_vignette * pow(length(uv - vec2(0.6, 0.5)) * 1.1, 2.0);
   col += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
 
   gl_FragColor = vec4(col, 1.0);

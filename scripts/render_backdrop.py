@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bake one frame of header.frag into scripts/backdrop.webp for build.py to embed.
+"""Bake one frame of header.frag per theme into scripts/backdrop-<theme>.webp for build.py.
 
 GitHub shows README images through <img>, where a shader cannot run, so the header
 carries a still of it under the (CSS-animated) clockwork.
@@ -15,6 +15,8 @@ import tempfile
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+
+from palette import HEADER
 
 HERE = Path(__file__).resolve().parent
 W, H, SCALE = 800, 260, 2  # the header's size, and the pixel density the still is baked at
@@ -36,30 +38,43 @@ gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_
 gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 gl.uniform2f(gl.getUniformLocation(prog, 'u_res'), %(pw)d, %(ph)d);
 gl.uniform1f(gl.getUniformLocation(prog, 'u_phase'), %(phase)f);
+gl.uniform3f(gl.getUniformLocation(prog, 'u_base'), %(base)s);
+gl.uniform3f(gl.getUniformLocation(prog, 'u_ink_a'), %(ink_a)s);
+gl.uniform3f(gl.getUniformLocation(prog, 'u_ink_b'), %(ink_b)s);
+gl.uniform1f(gl.getUniformLocation(prog, 'u_vignette'), %(vignette)f);
 gl.drawArrays(gl.TRIANGLES, 0, 3); gl.finish();
 </script></body></html>"""
 
 
+def rgb(hex_color: str) -> str:
+    return ", ".join(f"{int(hex_color[i:i + 2], 16) / 255:.4f}" for i in (1, 3, 5))
+
+
 def main() -> None:
-    html = PAGE % {"w": W, "h": H, "pw": W * SCALE, "ph": H * SCALE, "phase": PHASE,
-                   "frag": json.dumps((HERE / "header.frag").read_text())}
-    png = Path(tempfile.mkdtemp()) / "backdrop.png"
+    frag = json.dumps((HERE / "header.frag").read_text())
+    tmp = Path(tempfile.mkdtemp())
     with sync_playwright() as pw:
         browser = pw.chromium.launch(
             executable_path=shutil.which("google-chrome") or None,
             args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
-        page = browser.new_page(viewport={"width": W, "height": H}, device_scale_factor=SCALE)
-        errors = []
-        page.on("pageerror", lambda e: errors.append(str(e)))
-        page.set_content(html)
-        if errors:
-            raise SystemExit("\n".join(errors))
-        page.locator("#c").screenshot(path=str(png))
+        for name, c in HEADER.items():
+            page = browser.new_page(viewport={"width": W, "height": H}, device_scale_factor=SCALE)
+            errors = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.set_content(PAGE % {
+                "w": W, "h": H, "pw": W * SCALE, "ph": H * SCALE, "phase": PHASE, "frag": frag,
+                "base": rgb(c["plate"]), "ink_a": rgb(c["line_a"]), "ink_b": rgb(c["line_b"]),
+                "vignette": c["vignette"]})
+            if errors:
+                raise SystemExit("\n".join(errors))
+            png = tmp / f"{name}.png"
+            page.locator("#c").screenshot(path=str(png))
+            out = HERE / f"backdrop-{name}.webp"
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(png), "-c:v", "libwebp",
+                            "-quality", "82", str(out)], check=True)
+            print(f"{out.name} {out.stat().st_size / 1e3:.0f} kB")
         browser.close()
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(png), "-c:v", "libwebp",
-                    "-quality", "82", str(HERE / "backdrop.webp")], check=True)
-    shutil.rmtree(png.parent)
-    print(f"backdrop.webp {(HERE / 'backdrop.webp').stat().st_size / 1e3:.0f} kB")
+    shutil.rmtree(tmp)
 
 
 if __name__ == "__main__":
