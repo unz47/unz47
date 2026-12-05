@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bake one frame of header.frag per theme into scripts/backdrop-<theme>.webp for build.py.
+"""Bake one frame of header.frag into scripts/backdrop.webp for build.py to embed.
 
 GitHub shows README images through <img>, where a shader cannot run, so the header
 carries a still of it under the (CSS-animated) clockwork.
@@ -16,7 +16,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from palette import HEADER
+from palette import FROST
 
 HERE = Path(__file__).resolve().parent
 W, H, SCALE = 800, 260, 2  # the header's size, and the pixel density the still is baked at
@@ -57,7 +57,7 @@ def main() -> None:
         browser = pw.chromium.launch(
             executable_path=shutil.which("google-chrome") or None,
             args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
-        for name, c in HEADER.items():
+        for name, c in (("backdrop", FROST),):
             page = browser.new_page(viewport={"width": W, "height": H}, device_scale_factor=SCALE)
             errors = []
             page.on("pageerror", lambda e: errors.append(str(e)))
@@ -69,7 +69,7 @@ def main() -> None:
                 raise SystemExit("\n".join(errors))
             png = tmp / f"{name}.png"
             page.locator("#c").screenshot(path=str(png))
-            out = HERE / f"backdrop-{name}.webp"
+            out = HERE / f"{name}.webp"
             subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(png), "-c:v", "libwebp",
                             "-quality", "82", str(out)], check=True)
             print(f"{out.name} {out.stat().st_size / 1e3:.0f} kB")

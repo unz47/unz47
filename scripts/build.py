@@ -2,10 +2,10 @@
 """Build the SVG images shown in the profile README.
 
 GitHub renders README images through <img>, so each SVG is standalone: animation is
-CSS inside it and the one display font is embedded. The header is a clockwork over a
-still frame of a shader (header.frag, baked by render_backdrop.py), colored from Frost UI;
-it and every plain section are written twice (-dark / -light) so <picture> can follow
-the viewer's GitHub theme.
+CSS inside it and the one display font is embedded. Every image is a dark Frost UI card
+(see palette.py for why there is no light/dark pair): the header is a clockwork over a
+still frame of a shader (header.frag, baked by render_backdrop.py), and the rest are
+plain type.
 
 Run:  python3 scripts/build.py   (writes assets/*.svg)
 """
@@ -16,7 +16,7 @@ from pathlib import Path
 
 from gears import TAU, Gear, circle, polar, teeth, train
 from logos import LOGOS
-from palette import HEADER
+from palette import FROST, RADIUS
 
 HERE = Path(__file__).resolve().parent
 ASSETS = HERE.parent / "assets"
@@ -32,11 +32,9 @@ SANS = ("-apple-system,BlinkMacSystemFont,'Segoe UI','Hiragino Sans','Yu Gothic 
 MONO = "ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,'Liberation Mono',monospace"
 SERIF = "'Iowan Old Style','Palatino Linotype',Palatino,Georgia,serif"
 
-# Transparent sections borrow GitHub's own text colors for each theme.
-THEMES = {
-    "dark": {"page": "#0d1117", "ink": "#e6edf3", "muted": "#8d96a0", "line": "#30363d"},
-    "light": {"page": "#ffffff", "ink": "#1f2328", "muted": "#59636e", "line": "#d1d9e0"},
-}
+# The plain sections, drawn on a card of the same plate as the header.
+THEME = {"page": FROST["plate"], "ink": FROST["ink"], "muted": FROST["muted"], "line": FROST["line"]}
+PAD = 18  # extra room above and below a section's content inside its card
 
 BASE_CSS = """
 .spin{animation:spin 1s linear infinite}
@@ -141,7 +139,7 @@ INTRO = [
 ]
 
 
-def header(name: str, c) -> None:
+def header(c=FROST) -> None:
     w, h, m = 800, 260, 2.6
     cx, cy = 575, 140
     g = train((cx, cy), 50, m, 1 / 14, [
@@ -165,13 +163,15 @@ def header(name: str, c) -> None:
     words = (t(X0, 100, "s@i", c["ink"], 64, DISPLAY, font_weight="600")
              + t(X0 + 2, 132, "Full-stack engineer, Tokyo", c["muted"], 14)
              + "".join(t(X0 + 2, 178 + i * 24, line, c["ink"], 15) for i, line in enumerate(INTRO)))
-    backdrop = base64.b64encode((HERE / f"backdrop-{name}.webp").read_bytes()).decode()
-    body = (metal(c) + f'<defs><clipPath id="plate"><rect width="{w}" height="{h}" rx="8"/></clipPath></defs>'
-            f'<rect width="{w}" height="{h}" rx="8" fill="{c['plate']}"/>'
+    backdrop = base64.b64encode((HERE / "backdrop.webp").read_bytes()).decode()
+    body = (metal(c) + f'<defs><clipPath id="plate"><rect width="{w}" height="{h}" rx="{RADIUS}"/></clipPath></defs>'
+            f'<rect width="{w}" height="{h}" rx="{RADIUS}" fill="{c['plate']}"/>'
             f'<image href="data:image/webp;base64,{backdrop}" width="{w}" height="{h}" '
             f'clip-path="url(#plate)" preserveAspectRatio="none"/>'
-            f'<g clip-path="url(#plate)">{clockwork}</g>' + words)
-    svg(f"header-{name}.svg", w, h, "s@i — full-stack engineer in Tokyo. " + " ".join(INTRO), body)
+            f'<g clip-path="url(#plate)">{clockwork}</g>' + words
+            + f'<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" rx="{RADIUS}" fill="none" '
+              f'stroke="{c["edge"]}"/>')
+    svg("header.svg", w, h, "s@i — full-stack engineer in Tokyo. " + " ".join(INTRO), body)
 
 
 # --- the plain sections -------------------------------------------------------
@@ -257,14 +257,19 @@ def kaggle(theme) -> tuple[str, int, str]:
             + t(X0 + 58, 22, "sigmatango ↗", theme["muted"], 14), 32, "Kaggle: sigmatango")
 
 
+def card(w, h, inner) -> str:
+    """A section's content on a Frost card, moved down by PAD."""
+    return (f'<rect x=".5" y=".5" width="{w - 1}" height="{h - 1}" rx="{RADIUS}" fill="{FROST["plate"]}" '
+            f'stroke="{FROST["edge"]}"/><g transform="translate(0 {PAD})">{inner}</g>')
+
+
 def main() -> None:
     ASSETS.mkdir(exist_ok=True)
-    for name, c in HEADER.items():
-        header(name, c)
+    header()
     for name, section in (("now", now), ("stack", stack), ("certifications", certifications), ("kaggle", kaggle)):
-        for theme_name, theme in THEMES.items():
-            body, h, alt = section(theme)
-            svg(f"{name}-{theme_name}.svg", 800, h, alt, body)
+        body, h, alt = section(THEME)
+        h += 2 * PAD
+        svg(f"{name}.svg", 800, h, alt, card(800, h, body))
 
 
 if __name__ == "__main__":
